@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Drone Swarm Night Show</title>
+
+<style>
+html,body{
+  margin:0;
+  height:100%;
+  overflow:hidden;
+  background:#02030a;
+  font-family:system-ui;
+}
+#ui{
+  position:absolute;
+  top:12px;
+  left:12px;
+  z-index:10;
+  background:rgba(0,0,0,.65);
+  padding:14px;
+  border-radius:14px;
+  color:white;
+  font-size:13px;
+  max-width:260px;
+}
+input,select,button{
+  margin:4px 0;
+  width:100%;
+}
+label{
+  display:block;
+  margin-top:6px;
+}
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="ui">
+  <b>Drone Swarm Controls</b><br/>
+
+  Drones:
+  <input id="count" type="number" value="300" min="10" max="2000">
+
+  Formation:
+  <select id="formation">
+    <option value="helix">Helix</option>
+    <option value="sphere">Sphere</option>
+    <option value="ring">Ring</option>
+    <option value="wave">Wave</option>
+  </select>
+
+  <button id="startBtn">Start / Reset</button>
+
+  <hr/>
+
+  LED Sequence:
+  <select id="ledMode">
+    <option value="off">Off</option>
+    <option value="rotate">Rotate Ring</option>
+    <option value="wave">Pulse Wave</option>
+    <option value="vertical">Vertical Sweep</option>
+    <option value="spiral">Spiral Chase</option>
+    <option value="sparkle">Random Sparkle</option>
+  </select>
+
+  LED Color:
+  <input type="color" id="ledColor" value="#00ffff">
+
+  LED Speed:
+  <input type="range" id="ledSpeed" min="0.2" max="4" step="0.1" value="1">
+
+  <hr/>
+
+  <label><input type="checkbox" id="glowToggle" checked> Core Glow</label>
+
+  Brightness:
+  <input type="range" id="brightness" min="0.5" max="3" step="0.1" value="1.5">
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+let scene,camera,renderer,controls;
+let corePoints,ledPoints;
+let geometryCore,geometryLED;
+let posArray,velArray,tgtArray,ledColorArray;
+let droneCount=300;
+let formation="helix";
+let last=0;
+
+init();
+requestAnimationFrame(animate);
+
+function init(){
+
+  scene=new THREE.Scene();
+  scene.fog=new THREE.FogExp2(0x02030a,0.012);
+
+  camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,2000);
+  camera.position.set(0,60,150);
+
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  controls=new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;
+
+  window.addEventListener("resize",onResize);
+
+  document.getElementById("startBtn").onclick=start;
+  document.getElementById("formation").onchange=e=>formation=e.target.value;
+
+  buildSwarm(droneCount);
+}
+
+function start(){
+  droneCount=parseInt(document.getElementById("count").value);
+  buildSwarm(droneCount);
+}
+
+function buildSwarm(n){
+
+  if(corePoints){
+    scene.remove(corePoints);
+    scene.remove(ledPoints);
+  }
+
+  posArray=new Float32Array(n*3);
+  velArray=new Float32Array(n*3);
+  tgtArray=new Float32Array(n*3);
+  ledColorArray=new Float32Array(n*3);
+
+  for(let i=0;i<n;i++){
+    let r=40;
+    let theta=Math.random()*Math.PI*2;
+    let phi=Math.random()*Math.PI;
+
+    posArray[i*3]=r*Math.sin(phi)*Math.cos(theta);
+    posArray[i*3+1]=r*Math.cos(phi)+30;
+    posArray[i*3+2]=r*Math.sin(phi)*Math.sin(theta);
+  }
+
+  geometryCore=new THREE.BufferGeometry();
+  geometryCore.setAttribute("position",new THREE.BufferAttribute(posArray,3));
+
+  geometryLED=new THREE.BufferGeometry();
+  geometryLED.setAttribute("position",new THREE.BufferAttribute(posArray,3));
+  geometryLED.setAttribute("color",new THREE.BufferAttribute(ledColorArray,3));
+
+  const coreMaterial=new THREE.PointsMaterial({
+    size:9,
+    sizeAttenuation:true,
+    map:makeGlow(),
+    transparent:true,
+    blending:THREE.AdditiveBlending,
+    depthWrite:false,
+    color:0xffffff
+  });
+
+  const ledMaterial=new THREE.PointsMaterial({
+    size:16,
+    sizeAttenuation:true,
+    transparent:true,
+    blending:THREE.AdditiveBlending,
+    depthWrite:false,
+    vertexColors:true
+  });
+
+  corePoints=new THREE.Points(geometryCore,coreMaterial);
+  ledPoints=new THREE.Points(geometryLED,ledMaterial);
+
+  scene.add(corePoints);
+  scene.add(ledPoints);
+}
+
+function makeGlow(){
+  const size=128;
+  const c=document.createElement("canvas");
+  c.width=c.height=size;
+  const ctx=c.getContext("2d");
+  const g=ctx.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);
+  g.addColorStop(0,"rgba(255,255,255,1)");
+  g.addColorStop(.2,"rgba(255,255,255,0.9)");
+  g.addColorStop(.5,"rgba(120,180,255,0.6)");
+  g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,size,size);
+  return new THREE.CanvasTexture(c);
+}
+
+function updateTargets(time){
+  for(let i=0;i<droneCount;i++){
+    let u=i/droneCount;
+    let a=u*Math.PI*2;
+
+    if(formation==="helix"){
+      tgtArray[i*3]=Math.cos(a+time)*40;
+      tgtArray[i*3+2]=Math.sin(a+time)*40;
+      tgtArray[i*3+1]=(u-.5)*80+40;
+    }
+
+    if(formation==="sphere"){
+      let phi=Math.acos(1-2*u);
+      let theta=Math.PI*(1+Math.sqrt(5))*i;
+      let r=40;
+      tgtArray[i*3]=r*Math.sin(phi)*Math.cos(theta);
+      tgtArray[i*3+1]=r*Math.cos(phi)+40;
+      tgtArray[i*3+2]=r*Math.sin(phi)*Math.sin(theta);
+    }
+
+    if(formation==="ring"){
+      tgtArray[i*3]=Math.cos(a+time)*60;
+      tgtArray[i*3+2]=Math.sin(a+time)*60;
+      tgtArray[i*3+1]=40+Math.sin(a*3+time)*10;
+    }
+
+    if(formation==="wave"){
+      let grid=Math.ceil(Math.sqrt(droneCount));
+      let x=i%grid;
+      let y=Math.floor(i/grid);
+      tgtArray[i*3]=(x-grid/2)*5;
+      tgtArray[i*3+2]=(y-grid/2)*5;
+      tgtArray[i*3+1]=40+Math.sin(x*.3+time)*10+Math.cos(y*.3+time)*10;
+    }
+  }
+}
+
+function updateLEDs(time){
+
+  const mode=document.getElementById("ledMode").value;
+  const speed=parseFloat(document.getElementById("ledSpeed").value);
+  const baseColor=new THREE.Color(document.getElementById("ledColor").value);
+
+  for(let i=0;i<droneCount;i++){
+
+    let intensity=0;
+    const x=posArray[i*3];
+    const y=posArray[i*3+1];
+    const z=posArray[i*3+2];
+    const angle=Math.atan2(z,x);
+
+    if(mode==="rotate")
+      intensity=Math.max(0,Math.cos(angle+time*speed));
+    if(mode==="wave")
+      intensity=Math.max(0,Math.sin(i*.1+time*speed));
+    if(mode==="vertical")
+      intensity=Math.max(0,Math.sin(y*.1+time*speed));
+    if(mode==="spiral")
+      intensity=Math.max(0,Math.sin(angle*4+y*.1+time*speed));
+    if(mode==="sparkle")
+      intensity=Math.random()>.97?1:0;
+
+    ledColorArray[i*3]=baseColor.r*intensity;
+    ledColorArray[i*3+1]=baseColor.g*intensity;
+    ledColorArray[i*3+2]=baseColor.b*intensity;
+  }
+
+  geometryLED.attributes.color.needsUpdate=true;
+}
+
+function step(dt,time){
+
+  updateTargets(time);
+  updateLEDs(time);
+
+  for(let i=0;i<droneCount;i++){
+    let j=i*3;
+
+    velArray[j]+=(tgtArray[j]-posArray[j])*.02;
+    velArray[j+1]+=(tgtArray[j+1]-posArray[j+1])*.02;
+    velArray[j+2]+=(tgtArray[j+2]-posArray[j+2])*.02;
+
+    velArray[j]*=.92;
+    velArray[j+1]*=.92;
+    velArray[j+2]*=.92;
+
+    posArray[j]+=velArray[j]*dt*60;
+    posArray[j+1]+=velArray[j+1]*dt*60;
+    posArray[j+2]+=velArray[j+2]*dt*60;
+  }
+
+  geometryCore.attributes.position.needsUpdate=true;
+  geometryLED.attributes.position.needsUpdate=true;
+}
+
+function animate(now){
+  requestAnimationFrame(animate);
+
+  if(!last) last=now;
+  let dt=(now-last)/1000;
+  last=now;
+
+  if(!isFinite(dt)) dt=0;
+
+  step(dt,now/1000);
+
+  const bright=parseFloat(document.getElementById("brightness").value);
+  corePoints.material.size=9*bright;
+  ledPoints.material.size=16*bright;
+
+  const glowOn=document.getElementById("glowToggle").checked;
+  corePoints.visible=glowOn;
+
+  controls.update();
+  renderer.render(scene,camera);
+}
+
+function onResize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+}
+</script>
+</body>
+</html>
