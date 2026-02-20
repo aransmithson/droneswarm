@@ -1,328 +1,1173 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Drone Swarm Night Show</title>
-
-<style>
-html,body{
-  margin:0;
-  height:100%;
-  overflow:hidden;
-  background:#02030a;
-  font-family:system-ui;
-}
-#ui{
-  position:absolute;
-  top:12px;
-  left:12px;
-  z-index:10;
-  background:rgba(0,0,0,.65);
-  padding:14px;
-  border-radius:14px;
-  color:white;
-  font-size:13px;
-  max-width:260px;
-}
-input,select,button{
-  margin:4px 0;
-  width:100%;
-}
-label{
-  display:block;
-  margin-top:6px;
-}
-</style>
-
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-  }
-}
-</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swarm Command 3D | Drone Formation Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+        
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: #000;
+            overflow: hidden;
+            touch-action: none;
+            margin: 0;
+            user-select: none;
+        }
+        
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        
+        /* Glassmorphism - Compact */
+        .glass-panel {
+            background: rgba(10, 15, 30, 0.9);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(0, 255, 255, 0.2);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Neon effects */
+        .neon-text {
+            text-shadow: 0 0 5px rgba(0, 255, 255, 0.8);
+        }
+        
+        /* Custom Range */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+            width: 60px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 12px;
+            width: 12px;
+            border-radius: 50%;
+            background: #00ffff;
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(0, 255, 255, 0.8);
+            margin-top: -4px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 3px;
+            background: rgba(0, 255, 255, 0.3);
+            border-radius: 2px;
+        }
+        
+        /* Select Styling - Dark Background */
+        select {
+            background-color: rgba(5, 10, 20, 0.95) !important;
+            color: #00ffff !important;
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2300ffff' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-position: right 0.3rem center;
+            background-repeat: no-repeat;
+            background-size: 1em 1em;
+            appearance: none;
+        }
+        
+        select option {
+            background-color: #0a0f1a !important;
+            color: #00ffff !important;
+            padding: 8px;
+        }
+        
+        /* Touch instructions */
+        .touch-hint {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(0, 255, 255, 0.5);
+            font-size: 10px;
+            pointer-events: none;
+            z-index: 5;
+            text-align: center;
+        }
+        
+        /* Rotation controls */
+        .rotate-btn {
+            background: rgba(5, 10, 20, 0.8);
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            color: #00ffff;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .rotate-btn:active {
+            background: rgba(0, 255, 255, 0.2);
+            transform: scale(0.95);
+        }
+        
+        /* Hide on desktop */
+        @media (min-width: 768px) {
+            .touch-hint { display: none; }
+        }
+    </style>
 </head>
-<body>
+<body class="text-cyan-100">
 
-<div id="ui">
-  <b>Drone Swarm Controls</b><br/>
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container" class="fixed inset-0 z-0"></div>
 
-  Drones:
-  <input id="count" type="number" value="300" min="10" max="2000">
+    <!-- Compact Top Bar -->
+    <div class="fixed top-0 left-0 right-0 z-10 p-2 md:p-3">
+        <div class="glass-panel rounded-lg p-2 md:p-3 flex flex-wrap items-center justify-between gap-2 max-w-6xl mx-auto">
+            
+            <!-- Logo - Tiny -->
+            <div class="flex items-center gap-2">
+                <div class="w-6 h-6 bg-cyan-500 rounded flex items-center justify-center">
+                    <svg class="w-4 h-4 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                </div>
+                <div class="hidden md:block">
+                    <h1 class="font-orbitron font-bold text-sm text-white neon-text">SWARM</h1>
+                </div>
+            </div>
 
-  Formation:
-  <select id="formation">
-    <option value="helix">Helix</option>
-    <option value="sphere">Sphere</option>
-    <option value="ring">Ring</option>
-    <option value="wave">Wave</option>
-  </select>
+            <!-- Controls - Compact -->
+            <div class="flex items-center gap-2 md:gap-3 text-xs">
+                
+                <!-- Count -->
+                <div class="flex items-center gap-1">
+                    <span class="text-cyan-500 text-[10px] uppercase">N</span>
+                    <input type="range" id="droneCount" min="20" max="200" value="80">
+                    <span id="droneCountDisplay" class="font-mono text-cyan-300 w-6">80</span>
+                </div>
 
-  <button id="startBtn">Start / Reset</button>
+                <!-- Formation -->
+                <select id="formationSelect" class="text-xs rounded px-2 py-1 outline-none min-w-[90px] md:min-w-[110px]">
+                    <option value="grid">Grid</option>
+                    <option value="circle">Orbit</option>
+                    <option value="spiral">Spiral</option>
+                    <option value="vshape">V-Form</option>
+                    <option value="heart">Heart</option>
+                    <option value="star">Star</option>
+                    <option value="cube">Cube</option>
+                    <option value="wave">Wave</option>
+                    <option value="cloud">Cloud</option>
+                    <option value="sphere">Sphere</option>
+                    <option value="dog">🐕 Dog</option>
+                    <option value="dragon">🐉 Dragon</option>
+                    <option value="butterfly">🦋 Butterfly</option>
+                    <option value="eagle">🦅 Eagle</option>
+                </select>
 
-  <hr/>
+                <!-- Animation -->
+                <select id="animationSelect" class="text-xs rounded px-2 py-1 outline-none min-w-[80px] md:min-w-[100px]">
+                    <option value="chase">Chase</option>
+                    <option value="rainbow">Rainbow</option>
+                    <option value="breathe">Breathe</option>
+                    <option value="strobe">Strobe</option>
+                    <option value="matrix">Matrix</option>
+                    <option value="fireworks">Burst</option>
+                    <option value="pulse">Pulse</option>
+                    <option value="morse">Morse</option>
+                    <option value="aurora">Aurora</option>
+                    <option value="disco">Disco</option>
+                    <option value="thunder">Storm</option>
+                    <option value="binary">Binary</option>
+                </select>
 
-  LED Sequence:
-  <select id="ledMode">
-    <option value="off">Off</option>
-    <option value="rotate">Rotate Ring</option>
-    <option value="wave">Pulse Wave</option>
-    <option value="vertical">Vertical Sweep</option>
-    <option value="spiral">Spiral Chase</option>
-    <option value="sparkle">Random Sparkle</option>
-  </select>
+                <!-- Color -->
+                <input type="color" id="baseColor" value="#00ffff" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0 p-0">
+            </div>
 
-  LED Color:
-  <input type="color" id="ledColor" value="#00ffff">
+            <!-- Rotation Controls -->
+            <div class="flex items-center gap-1">
+                <button id="rotateLeft" class="rotate-btn" title="Rotate Left">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+                    </svg>
+                </button>
+                <button id="rotateRight" class="rotate-btn" title="Rotate Right">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6"/>
+                    </svg>
+                </button>
+                <button id="rotateAuto" class="rotate-btn" title="Auto Rotate">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                </button>
+            </div>
 
-  LED Speed:
-  <input type="range" id="ledSpeed" min="0.2" max="4" step="0.1" value="1">
+            <!-- Launch Button - Small -->
+            <button id="launchBtn" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 rounded text-xs font-bold text-black transition-colors">
+                LAUNCH
+            </button>
+        </div>
+    </div>
 
-  <hr/>
+    <!-- Touch Hint -->
+    <div class="touch-hint font-mono">
+        PINCH TO ZOOM • DRAG TO ORBIT<br>
+        USE CONTROLS TO ROTATE SWARM
+    </div>
 
-  <label><input type="checkbox" id="glowToggle" checked> Core Glow</label>
+    <!-- Bottom Status - Minimal -->
+    <div class="fixed bottom-2 left-2 right-2 z-10">
+        <div class="glass-panel rounded px-3 py-1 flex justify-between items-center text-[10px] md:text-xs">
+            <span class="text-cyan-500">DRONES: <span id="activeDrones" class="text-white">0</span></span>
+            <span id="statusText" class="text-gray-500">STANDBY</span>
+            <span class="text-cyan-500">ZOOM: <span id="zoomLevel">100%</span></span>
+        </div>
+    </div>
 
-  Brightness:
-  <input type="range" id="brightness" min="0.5" max="3" step="0.1" value="1.5">
-</div>
+    <script>
+        // Three.js Setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020205);
+        scene.fog = new THREE.FogExp2(0x020205, 0.02);
 
-<script type="module">
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 30, 40);
+        camera.lookAt(0, 0, 0);
 
-let scene,camera,renderer,controls;
-let corePoints,ledPoints;
-let geometryCore,geometryLED;
-let posArray,velArray,tgtArray,ledColorArray;
-let droneCount=300;
-let formation="helix";
-let last=0;
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-init();
-requestAnimationFrame(animate);
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x111122, 0.5);
+        scene.add(ambientLight);
 
-function init(){
+        const dirLight = new THREE.DirectionalLight(0x4444ff, 0.3);
+        dirLight.position.set(10, 20, 10);
+        scene.add(dirLight);
 
-  scene=new THREE.Scene();
-  scene.fog=new THREE.FogExp2(0x02030a,0.012);
+        // Grid floor
+        const gridHelper = new THREE.GridHelper(100, 50, 0x00ffff, 0x001133);
+        gridHelper.position.y = -10;
+        scene.add(gridHelper);
 
-  camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,2000);
-  camera.position.set(0,60,150);
+        // Swarm Container for Rotation
+        const swarmContainer = new THREE.Object3D();
+        scene.add(swarmContainer);
 
-  renderer=new THREE.WebGLRenderer({antialias:true});
-  renderer.setSize(innerWidth,innerHeight);
-  document.body.appendChild(renderer.domElement);
+        // Drone Class
+        class Drone3D {
+            constructor(id) {
+                this.id = id;
+                this.mesh = new THREE.Group();
+                
+                // Drone body - small
+                const bodyGeom = new THREE.ConeGeometry(0.3, 0.8, 4);
+                const bodyMat = new THREE.MeshStandardMaterial({ 
+                    color: 0x1a1a2e, 
+                    roughness: 0.7,
+                    metalness: 0.3
+                });
+                this.body = new THREE.Mesh(bodyGeom, bodyMat);
+                this.body.rotation.x = Math.PI;
+                this.mesh.add(this.body);
 
-  controls=new OrbitControls(camera,renderer.domElement);
-  controls.enableDamping=true;
+                // Propeller arms
+                const armGeom = new THREE.CylinderGeometry(0.02, 0.02, 1.2, 8);
+                const armMat = new THREE.MeshStandardMaterial({ color: 0x333344 });
+                
+                const arm1 = new THREE.Mesh(armGeom, armMat);
+                arm1.rotation.z = Math.PI / 2;
+                arm1.position.y = 0.2;
+                this.mesh.add(arm1);
+                
+                const arm2 = new THREE.Mesh(armGeom, armMat);
+                arm2.rotation.x = Math.PI / 2;
+                arm2.position.y = 0.2;
+                this.mesh.add(arm2);
 
-  window.addEventListener("resize",onResize);
+                // Propellers
+                const propGeom = new THREE.BoxGeometry(0.6, 0.02, 0.1);
+                const propMat = new THREE.MeshBasicMaterial({ color: 0x222233 });
+                this.props = [];
+                const positions = [[0.6, 0.3, 0], [-0.6, 0.3, 0], [0, 0.3, 0.6], [0, 0.3, -0.6]];
+                positions.forEach(pos => {
+                    const prop = new THREE.Mesh(propGeom, propMat);
+                    prop.position.set(...pos);
+                    this.mesh.add(prop);
+                    this.props.push(prop);
+                });
 
-  document.getElementById("startBtn").onclick=start;
-  document.getElementById("formation").onchange=e=>formation=e.target.value;
+                // LED Light - Intense Glow
+                this.light = new THREE.PointLight(0x00ffff, 2, 15);
+                this.light.position.set(0, -0.3, 0);
+                this.mesh.add(this.light);
 
-  buildSwarm(droneCount);
-}
+                // Light sprite for extra glow
+                const spriteCanvas = document.createElement('canvas');
+                spriteCanvas.width = 32;
+                spriteCanvas.height = 32;
+                const ctx = spriteCanvas.getContext('2d');
+                const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+                gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+                gradient.addColorStop(0.4, 'rgba(0, 255, 255, 0.8)');
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 32, 32);
+                
+                const spriteTex = new THREE.CanvasTexture(spriteCanvas);
+                const spriteMat = new THREE.SpriteMaterial({ 
+                    map: spriteTex, 
+                    transparent: true,
+                    blending: THREE.AdditiveBlending
+                });
+                this.glow = new THREE.Sprite(spriteMat);
+                this.glow.scale.set(3, 3, 1);
+                this.glow.position.set(0, -0.3, 0);
+                this.mesh.add(this.glow);
 
-function start(){
-  droneCount=parseInt(document.getElementById("count").value);
-  buildSwarm(droneCount);
-}
+                // Physics
+                this.position = new THREE.Vector3(
+                    (Math.random() - 0.5) * 40,
+                    Math.random() * 20,
+                    (Math.random() - 0.5) * 40
+                );
+                this.velocity = new THREE.Vector3();
+                this.target = new THREE.Vector3();
+                this.localTarget = new THREE.Vector3();
+                this.hoverOffset = Math.random() * Math.PI * 2;
+                this.animationPhase = Math.random() * Math.PI * 2; // For organic animations
+                
+                this.mesh.position.copy(this.position);
+                swarmContainer.add(this.mesh);
+            }
 
-function buildSwarm(n){
+            update(drones, time, isLaunched, swarmRotation, formationType) {
+                // Propeller animation
+                this.props.forEach((prop, i) => {
+                    prop.rotation.y += 0.3 + (i % 2 ? 0.1 : -0.1);
+                });
 
-  if(corePoints){
-    scene.remove(corePoints);
-    scene.remove(ledPoints);
-  }
+                if (!isLaunched) {
+                    this.mesh.position.y += Math.sin(time * 0.002 + this.hoverOffset) * 0.01;
+                    this.mesh.rotation.y += 0.01;
+                    return;
+                }
 
-  posArray=new Float32Array(n*3);
-  velArray=new Float32Array(n*3);
-  tgtArray=new Float32Array(n*3);
-  ledColorArray=new Float32Array(n*3);
+                // Get animated target based on formation type
+                let animatedTarget = this.getAnimatedTarget(time, formationType);
+                
+                // Transform to world space
+                const rotatedTarget = animatedTarget.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), swarmRotation);
+                
+                // Attraction force
+                const toTarget = new THREE.Vector3().subVectors(rotatedTarget, this.position);
+                const dist = toTarget.length();
+                
+                if (dist > 0.1) {
+                    toTarget.normalize().multiplyScalar(Math.min(dist * 0.01, 0.15));
+                    this.velocity.add(toTarget);
+                }
 
-  for(let i=0;i<n;i++){
-    let r=40;
-    let theta=Math.random()*Math.PI*2;
-    let phi=Math.random()*Math.PI;
+                // Collision avoidance
+                drones.forEach(other => {
+                    if (other.id === this.id) return;
+                    
+                    const diff = new THREE.Vector3().subVectors(this.position, other.position);
+                    const d = diff.length();
+                    
+                    if (d < 3 && d > 0) {
+                        const force = (3 - d) / 3;
+                        diff.normalize().multiplyScalar(force * 0.1);
+                        this.velocity.add(diff);
+                    }
+                });
 
-    posArray[i*3]=r*Math.sin(phi)*Math.cos(theta);
-    posArray[i*3+1]=r*Math.cos(phi)+30;
-    posArray[i*3+2]=r*Math.sin(phi)*Math.sin(theta);
-  }
+                // Apply physics
+                this.velocity.multiplyScalar(0.92);
+                const speed = this.velocity.length();
+                if (speed > 0.4) this.velocity.multiplyScalar(0.4 / speed);
+                
+                this.position.add(this.velocity);
+                
+                // Hover at target
+                if (dist < 1) {
+                    this.position.y += Math.sin(time * 0.003 + this.hoverOffset) * 0.02;
+                }
 
-  geometryCore=new THREE.BufferGeometry();
-  geometryCore.setAttribute("position",new THREE.BufferAttribute(posArray,3));
+                // Update mesh
+                this.mesh.position.copy(this.position);
+                
+                // Face movement direction
+                if (this.velocity.length() > 0.01) {
+                    const lookTarget = this.position.clone().add(this.velocity);
+                    this.mesh.lookAt(lookTarget);
+                }
 
-  geometryLED=new THREE.BufferGeometry();
-  geometryLED.setAttribute("position",new THREE.BufferAttribute(posArray,3));
-  geometryLED.setAttribute("color",new THREE.BufferAttribute(ledColorArray,3));
+                this.updateLight(time);
+            }
 
-  const coreMaterial=new THREE.PointsMaterial({
-    size:9,
-    sizeAttenuation:true,
-    map:makeGlow(),
-    transparent:true,
-    blending:THREE.AdditiveBlending,
-    depthWrite:false,
-    color:0xffffff
-  });
+            getAnimatedTarget(time, formationType) {
+                const baseTarget = this.localTarget.clone();
+                
+                // Apply formation-specific animations
+                switch(formationType) {
+                    case 'dog':
+                        // Tail wagging and breathing
+                        if (baseTarget.z < -8) { // Tail area
+                            const wag = Math.sin(time * 0.008) * 2;
+                            baseTarget.x += wag;
+                        }
+                        // Breathing (chest expansion)
+                        if (baseTarget.y > 2 && Math.abs(baseTarget.x) < 3) {
+                            baseTarget.y += Math.sin(time * 0.003) * 0.3;
+                        }
+                        break;
+                        
+                    case 'dragon':
+                        // Wing flapping
+                        if (Math.abs(baseTarget.x) > 6 && baseTarget.y > 5) { // Wing tips
+                            const flap = Math.sin(time * 0.01) * 3;
+                            baseTarget.y += flap;
+                            baseTarget.x += flap * 0.5 * Math.sign(baseTarget.x);
+                        }
+                        // Tail undulation
+                        if (baseTarget.z > 10) {
+                            const wave = Math.sin(time * 0.005 + baseTarget.z * 0.3) * 2;
+                            baseTarget.x += wave;
+                        }
+                        // Head breathing
+                        if (baseTarget.z < -8) {
+                            baseTarget.y += Math.sin(time * 0.004) * 0.5;
+                        }
+                        break;
+                        
+                    case 'butterfly':
+                        // Wing flapping
+                        if (Math.abs(baseTarget.x) > 2) { // Wings
+                            const flap = Math.abs(Math.sin(time * 0.015)) * 4;
+                            baseTarget.y += flap;
+                            baseTarget.x *= (1 + flap * 0.1);
+                        }
+                        break;
+                        
+                    case 'eagle':
+                        // Wing flapping with phase
+                        if (baseTarget.y > 3) { // Wing area
+                            const phase = baseTarget.x > 0 ? 0 : Math.PI;
+                            const flap = Math.sin(time * 0.012 + phase) * 3;
+                            baseTarget.y += flap;
+                        }
+                        // Tail fan spread
+                        if (baseTarget.z > 5) {
+                            const spread = 1 + Math.sin(time * 0.005) * 0.3;
+                            baseTarget.x *= spread;
+                        }
+                        break;
+                }
+                
+                return baseTarget;
+            }
 
-  const ledMaterial=new THREE.PointsMaterial({
-    size:16,
-    sizeAttenuation:true,
-    transparent:true,
-    blending:THREE.AdditiveBlending,
-    depthWrite:false,
-    vertexColors:true
-  });
+            updateLight(time) {
+                const type = document.getElementById('animationSelect').value;
+                const baseColor = new THREE.Color(document.getElementById('baseColor').value);
+                const count = drones.length;
+                const id = this.id;
+                let r, g, b, intensity = 1;
 
-  corePoints=new THREE.Points(geometryCore,coreMaterial);
-  ledPoints=new THREE.Points(geometryLED,ledMaterial);
+                switch(type) {
+                    case 'chase':
+                        const chase = (time * 0.05) % count;
+                        const dist = Math.abs(id - chase);
+                        intensity = Math.max(0.2, 1 - dist / 5);
+                        const hue = (id / count + time * 0.001) % 1;
+                        const color = new THREE.Color().setHSL(hue, 1, 0.5);
+                        r = color.r; g = color.g; b = color.b;
+                        break;
 
-  scene.add(corePoints);
-  scene.add(ledPoints);
-}
+                    case 'rainbow':
+                        const rainbow = (id / count + time * 0.001) % 1;
+                        const rainColor = new THREE.Color().setHSL(rainbow, 1, 0.5);
+                        r = rainColor.r; g = rainColor.g; b = rainColor.b;
+                        intensity = 0.8 + Math.sin(time * 0.01 + id) * 0.2;
+                        break;
 
-function makeGlow(){
-  const size=128;
-  const c=document.createElement("canvas");
-  c.width=c.height=size;
-  const ctx=c.getContext("2d");
-  const g=ctx.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);
-  g.addColorStop(0,"rgba(255,255,255,1)");
-  g.addColorStop(.2,"rgba(255,255,255,0.9)");
-  g.addColorStop(.5,"rgba(120,180,255,0.6)");
-  g.addColorStop(1,"rgba(0,0,0,0)");
-  ctx.fillStyle=g;
-  ctx.fillRect(0,0,size,size);
-  return new THREE.CanvasTexture(c);
-}
+                    case 'breathe':
+                        const breathe = (Math.sin(time * 0.003 + id * 0.1) + 1) / 2;
+                        intensity = 0.3 + breathe * 0.7;
+                        r = baseColor.r; g = baseColor.g; b = baseColor.b;
+                        break;
 
-function updateTargets(time){
-  for(let i=0;i<droneCount;i++){
-    let u=i/droneCount;
-    let a=u*Math.PI*2;
+                    case 'strobe':
+                        intensity = Math.floor(time / 100) % 2 === 0 ? 1.5 : 0.2;
+                        r = baseColor.r; g = baseColor.g; b = baseColor.b;
+                        break;
 
-    if(formation==="helix"){
-      tgtArray[i*3]=Math.cos(a+time)*40;
-      tgtArray[i*3+2]=Math.sin(a+time)*40;
-      tgtArray[i*3+1]=(u-.5)*80+40;
-    }
+                    case 'matrix':
+                        const col = Math.floor(id / Math.sqrt(count));
+                        const matrixPos = (time * 0.1 + col * 5) % 50;
+                        const mDist = Math.abs((id % 10) - matrixPos);
+                        intensity = mDist < 3 ? 2 - mDist / 3 : 0.2;
+                        r = 0; g = 1; b = 0.4;
+                        break;
 
-    if(formation==="sphere"){
-      let phi=Math.acos(1-2*u);
-      let theta=Math.PI*(1+Math.sqrt(5))*i;
-      let r=40;
-      tgtArray[i*3]=r*Math.sin(phi)*Math.cos(theta);
-      tgtArray[i*3+1]=r*Math.cos(phi)+40;
-      tgtArray[i*3+2]=r*Math.sin(phi)*Math.sin(theta);
-    }
+                    case 'fireworks':
+                        const burst = Math.floor(time / 2000) % 5;
+                        const active = (id + burst * 20) % count < 20;
+                        intensity = active ? Math.random() * 0.5 + 1 : 0.3;
+                        const fireHue = (burst * 0.2 + id * 0.01) % 1;
+                        const fireColor = new THREE.Color().setHSL(fireHue, 1, 0.6);
+                        r = fireColor.r; g = fireColor.g; b = fireColor.b;
+                        break;
 
-    if(formation==="ring"){
-      tgtArray[i*3]=Math.cos(a+time)*60;
-      tgtArray[i*3+2]=Math.sin(a+time)*60;
-      tgtArray[i*3+1]=40+Math.sin(a*3+time)*10;
-    }
+                    case 'pulse':
+                        const distFromCenter = Math.sqrt(this.position.x ** 2 + this.position.z ** 2);
+                        const pulse = (time * 0.05) % 30;
+                        const pDist = Math.abs(distFromCenter - pulse);
+                        intensity = Math.max(0.3, 2 - pDist / 5);
+                        r = baseColor.r; g = baseColor.g; b = baseColor.b;
+                        break;
 
-    if(formation==="wave"){
-      let grid=Math.ceil(Math.sqrt(droneCount));
-      let x=i%grid;
-      let y=Math.floor(i/grid);
-      tgtArray[i*3]=(x-grid/2)*5;
-      tgtArray[i*3+2]=(y-grid/2)*5;
-      tgtArray[i*3+1]=40+Math.sin(x*.3+time)*10+Math.cos(y*.3+time)*10;
-    }
-  }
-}
+                    case 'morse':
+                        const morse = id % 4;
+                        const phase = Math.floor(time / 500) % 4;
+                        intensity = morse === phase ? 1.5 : 0.2;
+                        r = 1; g = 0.8; b = 0;
+                        break;
 
-function updateLEDs(time){
+                    case 'aurora':
+                        const auroraY = (this.position.y + 10) / 20;
+                        const wave = Math.sin(auroraY * 3 + time * 0.002) * Math.cos(this.position.x * 0.1 + time * 0.002);
+                        intensity = 0.5 + wave * 0.5;
+                        const auroraColor = new THREE.Color().setHSL(0.5 + wave * 0.1, 0.8, 0.6);
+                        r = auroraColor.r; g = auroraColor.g; b = auroraColor.b;
+                        break;
 
-  const mode=document.getElementById("ledMode").value;
-  const speed=parseFloat(document.getElementById("ledSpeed").value);
-  const baseColor=new THREE.Color(document.getElementById("ledColor").value);
+                    case 'disco':
+                        const beat = Math.floor(time / 400) % 4;
+                        const group = Math.floor(id / (count / 4));
+                        intensity = group === beat ? 1.5 : 0.3;
+                        const discoColor = new THREE.Color().setHSL(group / 4 + time * 0.001, 1, 0.5);
+                        r = discoColor.r; g = discoColor.g; b = discoColor.b;
+                        break;
 
-  for(let i=0;i<droneCount;i++){
+                    case 'thunder':
+                        intensity = Math.random() > 0.95 ? 2 : 0.2;
+                        r = 0.9; g = 0.95; b = 1;
+                        break;
 
-    let intensity=0;
-    const x=posArray[i*3];
-    const y=posArray[i*3+1];
-    const z=posArray[i*3+2];
-    const angle=Math.atan2(z,x);
+                    case 'binary':
+                        const bin = id % 2;
+                        const binTime = Math.floor(time / 1000) % 2;
+                        intensity = bin === binTime ? 1.5 : 0.2;
+                        r = 0; g = 1; b = 0;
+                        break;
 
-    if(mode==="rotate")
-      intensity=Math.max(0,Math.cos(angle+time*speed));
-    if(mode==="wave")
-      intensity=Math.max(0,Math.sin(i*.1+time*speed));
-    if(mode==="vertical")
-      intensity=Math.max(0,Math.sin(y*.1+time*speed));
-    if(mode==="spiral")
-      intensity=Math.max(0,Math.sin(angle*4+y*.1+time*speed));
-    if(mode==="sparkle")
-      intensity=Math.random()>.97?1:0;
+                    default:
+                        r = baseColor.r; g = baseColor.g; b = baseColor.b;
+                }
 
-    ledColorArray[i*3]=baseColor.r*intensity;
-    ledColorArray[i*3+1]=baseColor.g*intensity;
-    ledColorArray[i*3+2]=baseColor.b*intensity;
-  }
+                this.light.color.setRGB(r, g, b);
+                this.light.intensity = intensity * 2;
+                this.glow.material.color.setRGB(r, g, b);
+                this.glow.material.opacity = Math.min(1, intensity);
+                this.glow.scale.setScalar(2 + intensity);
+            }
 
-  geometryLED.attributes.color.needsUpdate=true;
-}
+            dispose() {
+                swarmContainer.remove(this.mesh);
+                this.mesh.traverse(child => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                        else child.material.dispose();
+                    }
+                });
+            }
+        }
 
-function step(dt,time){
+        // Complex Shape Generators
+        
+        // DOG: Procedural dog shape with body, head, legs, tail
+        function generateDog(count) {
+            const positions = [];
+            const scale = 0.8;
+            
+            // Body (ellipsoid) - 40% of drones
+            const bodyCount = Math.floor(count * 0.4);
+            for (let i = 0; i < bodyCount; i++) {
+                const u = Math.random() * Math.PI * 2;
+                const v = Math.random() * Math.PI;
+                const r = 2 + Math.random() * 0.5;
+                positions.push(new THREE.Vector3(
+                    r * Math.sin(v) * Math.cos(u) * scale,
+                    (r * Math.cos(v) + 3) * scale,
+                    (Math.random() * 6 - 2) * scale // Elongated body
+                ));
+            }
+            
+            // Head (sphere) - 20% of drones
+            const headCount = Math.floor(count * 0.2);
+            for (let i = 0; i < headCount; i++) {
+                const u = Math.random() * Math.PI * 2;
+                const v = Math.random() * Math.PI;
+                const r = 1.8;
+                positions.push(new THREE.Vector3(
+                    r * Math.sin(v) * Math.cos(u) * scale,
+                    (r * Math.cos(v) + 6) * scale,
+                    (-5 + r * Math.sin(v) * Math.sin(u) * 0.5) * scale
+                ));
+            }
+            
+            // Ears - 5% of drones
+            const earCount = Math.floor(count * 0.05);
+            for (let i = 0; i < earCount; i++) {
+                const side = i % 2 === 0 ? 1 : -1;
+                positions.push(new THREE.Vector3(
+                    side * (2 + Math.random() * 0.5) * scale,
+                    (6 + Math.random() * 2) * scale,
+                    (-5 + Math.random()) * scale
+                ));
+            }
+            
+            // Legs (4 cylinders) - 25% of drones
+            const legCount = Math.floor(count * 0.25);
+            const legPositions = [[-1.5, 2], [1.5, 2], [-1.5, 4], [1.5, 4]]; // Front/back pairs
+            for (let i = 0; i < legCount; i++) {
+                const leg = i % 4;
+                const lp = legPositions[leg];
+                positions.push(new THREE.Vector3(
+                    lp[0] * scale,
+                    (Math.random() * 4) * scale,
+                    lp[1] * scale
+                ));
+            }
+            
+            // Tail (tapered curve) - 10% of drones
+            const tailCount = count - positions.length;
+            for (let i = 0; i < tailCount; i++) {
+                const t = i / tailCount;
+                positions.push(new THREE.Vector3(
+                    Math.sin(t * Math.PI) * 0.5 * scale,
+                    (3 + t * 2) * scale,
+                    (4 + t * 6) * scale
+                ));
+            }
+            
+            return positions;
+        }
 
-  updateTargets(time);
-  updateLEDs(time);
+        // DRAGON: Serpentine body with wings, head, tail
+        function generateDragon(count) {
+            const positions = [];
+            const scale = 0.7;
+            
+            // Body segments (serpentine spine) - 35%
+            const bodyCount = Math.floor(count * 0.35);
+            for (let i = 0; i < bodyCount; i++) {
+                const t = i / bodyCount;
+                const x = Math.sin(t * Math.PI * 3) * 2;
+                const y = 5 + Math.sin(t * Math.PI * 2) * 2;
+                const z = (t * 12 - 6);
+                const r = 1.5 * (1 - t * 0.3); // Taper toward tail
+                
+                // Add volume around spine
+                const angle = Math.random() * Math.PI * 2;
+                const radius = Math.random() * r;
+                positions.push(new THREE.Vector3(
+                    (x + Math.cos(angle) * radius) * scale,
+                    (y + Math.sin(angle) * radius) * scale,
+                    z * scale
+                ));
+            }
+            
+            // Wings (membrane) - 30%
+            const wingCount = Math.floor(count * 0.3);
+            for (let i = 0; i < wingCount; i++) {
+                const side = i % 2 === 0 ? 1 : -1;
+                const t = Math.random();
+                const wingX = side * (3 + t * 8);
+                const wingY = 8 + Math.sin(t * Math.PI) * 3;
+                const wingZ = Math.random() * 4 - 2;
+                
+                // Wing bone structure
+                positions.push(new THREE.Vector3(
+                    wingX * scale,
+                    wingY * scale,
+                    wingZ * scale
+                ));
+            }
+            
+            // Head - 15%
+            const headCount = Math.floor(count * 0.15);
+            for (let i = 0; i < headCount; i++) {
+                const u = Math.random() * Math.PI * 2;
+                const v = Math.random() * Math.PI;
+                const r = 2.5;
+                positions.push(new THREE.Vector3(
+                    r * Math.sin(v) * Math.cos(u) * scale,
+                    (8 + r * Math.cos(v)) * scale,
+                    (-8 + r * Math.sin(v) * Math.sin(u) * 0.8) * scale
+                ));
+            }
+            
+            // Horns and spikes - 10%
+            const hornCount = Math.floor(count * 0.1);
+            for (let i = 0; i < hornCount; i++) {
+                const t = i / hornCount;
+                positions.push(new THREE.Vector3(
+                    (Math.random() - 0.5) * 2 * scale,
+                    (10 + t * 3) * scale,
+                    (-8 + Math.random() * 2) * scale
+                ));
+            }
+            
+            // Tail tip - fill remaining
+            while (positions.length < count) {
+                positions.push(new THREE.Vector3(
+                    (Math.random() - 0.5) * scale,
+                    (3 + Math.random()) * scale,
+                    (6 + Math.random() * 4) * scale
+                ));
+            }
+            
+            return positions;
+        }
 
-  for(let i=0;i<droneCount;i++){
-    let j=i*3;
+        // BUTTERFLY: Symmetrical wings with body
+        function generateButterfly(count) {
+            const positions = [];
+            const scale = 0.9;
+            
+            // Body - 15%
+            const bodyCount = Math.floor(count * 0.15);
+            for (let i = 0; i < bodyCount; i++) {
+                positions.push(new THREE.Vector3(
+                    0,
+                    Math.random() * 6 * scale,
+                    0
+                ));
+            }
+            
+            // Wings (parametric surface) - 85%
+            const wingCount = count - bodyCount;
+            for (let i = 0; i < wingCount; i++) {
+                const side = i % 2 === 0 ? 1 : -1;
+                const u = Math.random() * Math.PI;
+                const v = Math.random();
+                
+                // Butterfly wing shape (modified sphere)
+                const x = side * (1 + v * 4) * Math.sin(u);
+                const y = (3 + v * 3) * Math.cos(u) * 0.8;
+                const z = Math.random() * 0.5;
+                
+                positions.push(new THREE.Vector3(x * scale, y * scale, z * scale));
+            }
+            
+            return positions;
+        }
 
-    velArray[j]+=(tgtArray[j]-posArray[j])*.02;
-    velArray[j+1]+=(tgtArray[j+1]-posArray[j+1])*.02;
-    velArray[j+2]+=(tgtArray[j+2]-posArray[j+2])*.02;
+        // EAGLE: Wings spread, head forward, tail fanned
+        function generateEagle(count) {
+            const positions = [];
+            const scale = 0.8;
+            
+            // Body - 20%
+            const bodyCount = Math.floor(count * 0.2);
+            for (let i = 0; i < bodyCount; i++) {
+                positions.push(new THREE.Vector3(
+                    (Math.random() - 0.5) * 2 * scale,
+                    (4 + Math.random() * 3) * scale,
+                    (Math.random() - 0.5) * 4 * scale
+                ));
+            }
+            
+            // Wings (broad) - 50%
+            const wingCount = Math.floor(count * 0.5);
+            for (let i = 0; i < wingCount; i++) {
+                const side = i % 2 === 0 ? 1 : -1;
+                const span = Math.random() * 8;
+                const chord = Math.sin(span * 0.3) * 3; // Wing shape
+                
+                positions.push(new THREE.Vector3(
+                    side * (3 + span) * scale,
+                    (5 + chord) * scale,
+                    Math.random() * 2 * scale
+                ));
+            }
+            
+            // Head - 10%
+            const headCount = Math.floor(count * 0.1);
+            for (let i = 0; i < headCount; i++) {
+                positions.push(new THREE.Vector3(
+                    0,
+                    (6 + Math.random()) * scale,
+                    (-4 - Math.random() * 2) * scale
+                ));
+            }
+            
+            // Tail (fan) - 20%
+            const tailCount = count - positions.length;
+            for (let i = 0; i < tailCount; i++) {
+                const fan = (i / tailCount) * Math.PI * 0.8 - Math.PI * 0.4;
+                const r = 2 + Math.random() * 3;
+                positions.push(new THREE.Vector3(
+                    Math.sin(fan) * r * scale,
+                    (3 + Math.random()) * scale,
+                    (4 + Math.cos(fan) * r * 0.5) * scale
+                ));
+            }
+            
+            return positions;
+        }
 
-    velArray[j]*=.92;
-    velArray[j+1]*=.92;
-    velArray[j+2]*=.92;
+        // Standard Formations
+        function getFormationPositions(type, count) {
+            const positions = [];
+            const scale = 15;
 
-    posArray[j]+=velArray[j]*dt*60;
-    posArray[j+1]+=velArray[j+1]*dt*60;
-    posArray[j+2]+=velArray[j+2]*dt*60;
-  }
+            switch(type) {
+                case 'grid':
+                    const cols = Math.ceil(Math.sqrt(count * 1.5));
+                    const rows = Math.ceil(count / cols);
+                    for (let i = 0; i < count; i++) {
+                        const x = ((i % cols) - (cols-1)/2) * 2;
+                        const z = (Math.floor(i / cols) - (rows-1)/2) * 2;
+                        positions.push(new THREE.Vector3(x * 1.5, 0, z * 1.5));
+                    }
+                    break;
 
-  geometryCore.attributes.position.needsUpdate=true;
-  geometryLED.attributes.position.needsUpdate=true;
-}
+                case 'circle':
+                    for (let i = 0; i < count; i++) {
+                        const angle = (i / count) * Math.PI * 2;
+                        const r = scale * (0.8 + Math.sin(i * 0.5) * 0.2);
+                        positions.push(new THREE.Vector3(
+                            Math.cos(angle) * r,
+                            0,
+                            Math.sin(angle) * r
+                        ));
+                    }
+                    break;
 
-function animate(now){
-  requestAnimationFrame(animate);
+                case 'spiral':
+                    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+                    for (let i = 0; i < count; i++) {
+                        const r = scale * 0.15 * Math.sqrt(i + 1);
+                        const theta = i * goldenAngle;
+                        positions.push(new THREE.Vector3(
+                            r * Math.cos(theta),
+                            (i / count) * 10 - 5,
+                            r * Math.sin(theta)
+                        ));
+                    }
+                    break;
 
-  if(!last) last=now;
-  let dt=(now-last)/1000;
-  last=now;
+                case 'vshape':
+                    const arm = Math.ceil(count / 2);
+                    for (let i = 0; i < count; i++) {
+                        const isLeft = i % 2 === 0;
+                        const pos = Math.floor(i / 2);
+                        positions.push(new THREE.Vector3(
+                            (isLeft ? -1 : 1) * pos * 2,
+                            pos * 0.5,
+                            -pos * 1.5
+                        ));
+                    }
+                    break;
 
-  if(!isFinite(dt)) dt=0;
+                case 'heart':
+                    for (let i = 0; i < count; i++) {
+                        const t = (i / count) * Math.PI * 2;
+                        const x = 16 * Math.sin(t) ** 3;
+                        const y = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t));
+                        positions.push(new THREE.Vector3(x * 0.3, y * 0.3 + 2, 0));
+                    }
+                    break;
 
-  step(dt,now/1000);
+                case 'star':
+                    for (let i = 0; i < count; i++) {
+                        const angle = (i / count) * Math.PI * 2 - Math.PI/2;
+                        const r = i % 2 === 0 ? scale : scale * 0.4;
+                        positions.push(new THREE.Vector3(
+                            Math.cos(angle) * r,
+                            Math.sin(i * 0.5) * 3,
+                            Math.sin(angle) * r
+                        ));
+                    }
+                    break;
 
-  const bright=parseFloat(document.getElementById("brightness").value);
-  corePoints.material.size=9*bright;
-  ledPoints.material.size=16*bright;
+                case 'cube':
+                    const size = 8;
+                    const perEdge = Math.ceil(count / 12);
+                    let idx = 0;
+                    const edges = [
+                        [[-1,-1,-1],[1,-1,-1]], [[1,-1,-1],[1,1,-1]], [[1,1,-1],[-1,1,-1]], [[-1,1,-1],[-1,-1,-1]],
+                        [[-1,-1,1],[1,-1,1]], [[1,-1,1],[1,1,1]], [[1,1,1],[-1,1,1]], [[-1,1,1],[-1,-1,1]],
+                        [[-1,-1,-1],[-1,-1,1]], [[1,-1,-1],[1,-1,1]], [[1,1,-1],[1,1,1]], [[-1,1,-1],[-1,1,1]]
+                    ];
+                    edges.forEach(([start, end]) => {
+                        for (let i = 0; i < perEdge && idx < count; i++) {
+                            const t = i / perEdge;
+                            positions.push(new THREE.Vector3(
+                                (start[0] + (end[0]-start[0])*t) * size,
+                                (start[1] + (end[1]-start[1])*t) * size,
+                                (start[2] + (end[2]-start[2])*t) * size
+                            ));
+                            idx++;
+                        }
+                    });
+                    while (positions.length < count) positions.push(new THREE.Vector3(0, 0, 0));
+                    break;
 
-  const glowOn=document.getElementById("glowToggle").checked;
-  corePoints.visible=glowOn;
+                case 'wave':
+                    for (let i = 0; i < count; i++) {
+                        const x = (i - count/2) * 0.8;
+                        const z = Math.sin(i * 0.3) * 5;
+                        const y = Math.cos(i * 0.2) * 2;
+                        positions.push(new THREE.Vector3(x, y, z));
+                    }
+                    break;
 
-  controls.update();
-  renderer.render(scene,camera);
-}
+                case 'cloud':
+                    for (let i = 0; i < count; i++) {
+                        const theta = Math.random() * Math.PI * 2;
+                        const phi = Math.acos(2 * Math.random() - 1);
+                        const r = Math.cbrt(Math.random()) * scale;
+                        positions.push(new THREE.Vector3(
+                            r * Math.sin(phi) * Math.cos(theta),
+                            r * Math.sin(phi) * Math.sin(theta),
+                            r * Math.cos(phi)
+                        ));
+                    }
+                    break;
 
-function onResize(){
-  camera.aspect=innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);
-}
-</script>
+                case 'sphere':
+                    const golden = Math.PI * (3 - Math.sqrt(5));
+                    for (let i = 0; i < count; i++) {
+                        const y = 1 - (i / (count - 1)) * 2;
+                        const radius = Math.sqrt(1 - y * y);
+                        const theta = golden * i;
+                        positions.push(new THREE.Vector3(
+                            Math.cos(theta) * radius * scale,
+                            y * scale,
+                            Math.sin(theta) * radius * scale
+                        ));
+                    }
+                    break;
+
+                // Complex organic shapes
+                case 'dog':
+                    return generateDog(count);
+                    
+                case 'dragon':
+                    return generateDragon(count);
+                    
+                case 'butterfly':
+                    return generateButterfly(count);
+                    
+                case 'eagle':
+                    return generateEagle(count);
+            }
+            return positions;
+        }
+
+        // State
+        let drones = [];
+        let isLaunched = false;
+        let time = 0;
+        let currentFormation = 'grid';
+        let swarmRotation = 0;
+        let autoRotate = false;
+        let autoRotateSpeed = 0;
+
+        // Camera Controls
+        let cameraDistance = 50;
+        let cameraRotation = 0;
+        let cameraHeight = 30;
+        let isDragging = false;
+        let lastX = 0;
+        let lastY = 0;
+        let pinchStartDist = 0;
+        let pinchStartCamera = 50;
+
+        function updateCamera() {
+            camera.position.x = Math.sin(cameraRotation) * cameraDistance;
+            camera.position.z = Math.cos(cameraRotation) * cameraDistance;
+            camera.position.y = cameraHeight;
+            camera.lookAt(0, 0, 0);
+            
+            const zoomPct = Math.round((50 / cameraDistance) * 100);
+            document.getElementById('zoomLevel').textContent = zoomPct + '%';
+        }
+
+        // Touch/Mouse Events
+        const canvas = renderer.domElement;
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            lastX = e.clientX;
+            lastY = e.clientY;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const deltaX = e.clientX - lastX;
+            const deltaY = e.clientY - lastY;
+            cameraRotation += deltaX * 0.01;
+            cameraHeight = Math.max(5, Math.min(60, cameraHeight - deltaY * 0.1));
+            lastX = e.clientX;
+            lastY = e.clientY;
+            updateCamera();
+        });
+
+        canvas.addEventListener('mouseup', () => isDragging = false);
+        canvas.addEventListener('mouseleave', () => isDragging = false);
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                lastX = e.touches[0].clientX;
+                lastY = e.touches[0].clientY;
+            } else if (e.touches.length === 2) {
+                isDragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                pinchStartDist = Math.sqrt(dx*dx + dy*dy);
+                pinchStartCamera = cameraDistance;
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1 && isDragging) {
+                const deltaX = e.touches[0].clientX - lastX;
+                const deltaY = e.touches[0].clientY - lastY;
+                cameraRotation += deltaX * 0.01;
+                cameraHeight = Math.max(5, Math.min(60, cameraHeight - deltaY * 0.1));
+                lastX = e.touches[0].clientX;
+                lastY = e.touches[0].clientY;
+                updateCamera();
+            } else if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                const scale = dist / pinchStartDist;
+                cameraDistance = Math.max(10, Math.min(100, pinchStartCamera / scale));
+                updateCamera();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', () => isDragging = false);
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            cameraDistance = Math.max(10, Math.min(100, cameraDistance + e.deltaY * 0.05));
+            updateCamera();
+        }, { passive: false });
+
+        // UI Functions
+        function initDrones() {
+            drones.forEach(d => d.dispose());
+            drones = [];
+            
+            const count = parseInt(document.getElementById('droneCount').value);
+            for (let i = 0; i < count; i++) {
+                drones.push(new Drone3D(i));
+            }
+            
+            document.getElementById('activeDrones').textContent = count;
+            if (isLaunched) updateFormation();
+        }
+
+        function updateFormation() {
+            currentFormation = document.getElementById('formationSelect').value;
+            const positions = getFormationPositions(currentFormation, drones.length);
+            
+            drones.forEach((drone, i) => {
+                if (positions[i]) drone.localTarget.copy(positions[i]);
+            });
+        }
+
+        // Swarm Rotation Controls
+        document.getElementById('rotateLeft').addEventListener('click', () => {
+            swarmRotation -= Math.PI / 4;
+        });
+
+        document.getElementById('rotateRight').addEventListener('click', () => {
+            swarmRotation += Math.PI / 4;
+        });
+
+        document.getElementById('rotateAuto').addEventListener('click', () => {
+            autoRotate = !autoRotate;
+            autoRotateSpeed = autoRotate ? 0.005 : 0;
+            const btn = document.getElementById('rotateAuto');
+            btn.style.background = autoRotate ? 'rgba(0, 255, 255, 0.3)' : 'rgba(5, 10, 20, 0.8)';
+        });
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            time += 16;
+            
+            if (autoRotate) {
+                swarmRotation += autoRotateSpeed;
+            }
+            
+            swarmContainer.rotation.y = swarmRotation;
+            
+            drones.forEach(drone => {
+                drone.update(drones, time, isLaunched, swarmRotation, currentFormation);
+            });
+            
+            renderer.render(scene, camera);
+        }
+
+        // Event Listeners
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.getElementById('droneCount').addEventListener('input', (e) => {
+            document.getElementById('droneCountDisplay').textContent = e.target.value;
+            initDrones();
+        });
+
+        document.getElementById('formationSelect').addEventListener('change', () => {
+            updateFormation();
+            document.getElementById('statusText').textContent = 
+                document.getElementById('formationSelect').value.toUpperCase();
+        });
+
+        document.getElementById('launchBtn').addEventListener('click', () => {
+            isLaunched = !isLaunched;
+            const btn = document.getElementById('launchBtn');
+            const status = document.getElementById('statusText');
+            
+            if (isLaunched) {
+                btn.textContent = 'ABORT';
+                btn.classList.remove('bg-cyan-600');
+                btn.classList.add('bg-red-500');
+                status.textContent = 'ACTIVE';
+                status.classList.remove('text-gray-500');
+                status.classList.add('text-green-400');
+                updateFormation();
+            } else {
+                btn.textContent = 'LAUNCH';
+                btn.classList.add('bg-cyan-600');
+                btn.classList.remove('bg-red-500');
+                status.textContent = 'STANDBY';
+                status.classList.add('text-gray-500');
+                status.classList.remove('text-green-400');
+            }
+        });
+
+        // Start
+        initDrones();
+        updateCamera();
+        animate();
+    </script>
 </body>
 </html>
